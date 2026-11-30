@@ -14,10 +14,19 @@ function updateBalanceUI(amountChange = 0) {
 
   document.getElementById("user-balance").textContent = `$${playerBalance.toFixed(2)}`;
 
+  const spinBtn = document.getElementById("btn-spin");
+  if (spinBtn) {
+    if (playerBalance < 10) {
+      spinBtn.disabled = true;
+    } else {
+      spinBtn.disabled = false;
+    }
+  }
+
   if (playerBalance <= 0) {
     stopBlackjackSession();
-    document.getElementById("btn-deal").disabled = true;
-    document.getElementById("btn-spin").disabled = true;
+    const dealBtn = document.getElementById("btn-deal");
+    if (dealBtn) dealBtn.disabled = true;
     alert("Game Over! Your account balance has reached $0.");
   }
 }
@@ -39,7 +48,8 @@ function startTimer() {
   if (timerInterval) return;
   timerInterval = setInterval(() => {
     secondsElapsed++;
-    document.getElementById("bj-timer").textContent = `${secondsElapsed}s`;
+    const timerElem = document.getElementById("bj-timer");
+    if (timerElem) timerElem.textContent = `${secondsElapsed}s`;
   }, 1000);
 }
 
@@ -51,12 +61,19 @@ function stopBlackjackSession() {
   winStreak = 0;
   lossStreak = 0;
 
-  document.getElementById("bj-timer").textContent = "0s";
-  document.getElementById("bj-streak").textContent = "0";
-  document.getElementById("btn-hit").disabled = true;
-  document.getElementById("btn-stand").disabled = true;
-  document.getElementById("btn-deal").disabled = playerBalance < baseBet;
-  document.getElementById("bj-status").textContent = "Session stopped. Streaks reset.";
+  const timerElem = document.getElementById("bj-timer");
+  const streakElem = document.getElementById("bj-streak");
+  const hitBtn = document.getElementById("btn-hit");
+  const standBtn = document.getElementById("btn-stand");
+  const dealBtn = document.getElementById("btn-deal");
+  const statusElem = document.getElementById("bj-status");
+
+  if (timerElem) timerElem.textContent = "0s";
+  if (streakElem) streakElem.textContent = "0";
+  if (hitBtn) hitBtn.disabled = true;
+  if (standBtn) standBtn.disabled = true;
+  if (dealBtn) dealBtn.disabled = playerBalance < baseBet;
+  if (statusElem) statusElem.textContent = "Session stopped. Streaks reset.";
 }
 
 function createDeck() {
@@ -95,6 +112,8 @@ function getHandScore(hand) {
 function renderHands(hideDealerCard = true) {
   const pDiv = document.getElementById("player-cards");
   const dDiv = document.getElementById("dealer-cards");
+  if (!pDiv || !dDiv) return;
+  
   pDiv.innerHTML = "";
   dDiv.innerHTML = "";
 
@@ -112,8 +131,10 @@ function renderHands(hideDealerCard = true) {
     }
   });
 
-  document.getElementById("player-score").textContent = getHandScore(playerHand);
-  document.getElementById("dealer-score").textContent = hideDealerCard ? "?" : getHandScore(dealerHand);
+  const pScore = document.getElementById("player-score");
+  const dScore = document.getElementById("dealer-score");
+  if (pScore) pScore.textContent = getHandScore(playerHand);
+  if (dScore) dScore.textContent = hideDealerCard ? "?" : getHandScore(dealerHand);
 }
 
 function startBlackjackRound() {
@@ -128,10 +149,15 @@ function startBlackjackRound() {
   bjGameActive = true;
   startTimer();
 
-  document.getElementById("btn-deal").disabled = true;
-  document.getElementById("btn-hit").disabled = false;
-  document.getElementById("btn-stand").disabled = false;
-  document.getElementById("bj-status").textContent = "Your turn: Hit or Stand?";
+  const dealBtn = document.getElementById("btn-deal");
+  const hitBtn = document.getElementById("btn-hit");
+  const standBtn = document.getElementById("btn-stand");
+  const statusElem = document.getElementById("bj-status");
+
+  if (dealBtn) dealBtn.disabled = true;
+  if (hitBtn) hitBtn.disabled = false;
+  if (standBtn) standBtn.disabled = false;
+  if (statusElem) statusElem.textContent = "Your turn: Hit or Stand?";
   renderHands(true);
 
   if (getHandScore(playerHand) === 21) {
@@ -158,6 +184,10 @@ function standBlackjack() {
 
   const pScore = getHandScore(playerHand);
   const dScore = getHandScore(dealerHand);
+  const dealBtn = document.getElementById("btn-deal");
+  const hitBtn = document.getElementById("btn-hit");
+  const standBtn = document.getElementById("btn-stand");
+  const statusElem = document.getElementById("bj-status");
 
   if (dScore > 21 || pScore > dScore) {
     resolveBlackjack("win", "You beat the dealer!");
@@ -165,10 +195,10 @@ function standBlackjack() {
     resolveBlackjack("loss", "Dealer wins.");
   } else {
     bjGameActive = false;
-    document.getElementById("btn-deal").disabled = false;
-    document.getElementById("btn-hit").disabled = true;
-    document.getElementById("btn-stand").disabled = true;
-    document.getElementById("bj-status").textContent = "Push (Tie)! Streaks unchanged.";
+    if (dealBtn) dealBtn.disabled = false;
+    if (hitBtn) hitBtn.disabled = true;
+    if (standBtn) standBtn.disabled = true;
+    if (statusElem) statusElem.textContent = "Push (Tie)! Streaks unchanged.";
   }
 }
 
@@ -176,9 +206,15 @@ function resolveBlackjack(outcome, message) {
   bjGameActive = false;
   renderHands(false);
 
-  document.getElementById("btn-deal").disabled = false;
-  document.getElementById("btn-hit").disabled = true;
-  document.getElementById("btn-stand").disabled = true;
+  const dealBtn = document.getElementById("btn-deal");
+  const hitBtn = document.getElementById("btn-hit");
+  const standBtn = document.getElementById("btn-stand");
+  const streakElem = document.getElementById("bj-streak");
+  const statusElem = document.getElementById("bj-status");
+
+  if (dealBtn) dealBtn.disabled = false;
+  if (hitBtn) hitBtn.disabled = true;
+  if (standBtn) standBtn.disabled = true;
 
   if (outcome === "win") {
     winStreak++;
@@ -186,7 +222,78 @@ function resolveBlackjack(outcome, message) {
     const multiplier = Math.pow(2, winStreak - 1);
     const payout = baseBet * multiplier;
     updateBalanceUI(payout);
-    document.getElementById("bj-streak").textContent = `${winStreak}W (${multiplier}x)`;
-    document.getElementById 
+    if (streakElem) streakElem.textContent = `${winStreak}W (${multiplier}x)`;
+    if (statusElem) statusElem.textContent = `${message} Win Streak ${winStreak} (${multiplier}x) -> +$${payout}!`;
+  } else {
+    lossStreak++;
+    winStreak = 0;
+    const multiplier = Math.pow(2, lossStreak - 1);
+    const deduction = baseBet * multiplier;
+    updateBalanceUI(-deduction);
+    if (streakElem) streakElem.textContent = `${lossStreak}L (${multiplier}x)`;
+    if (statusElem) statusElem.textContent = `${message} Loss Streak ${lossStreak} (${multiplier}x) -> -$${deduction}!`;
   }
+}
+
+const slotEntryFee = 10;
+const slotSymbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "🐎"];
+
+function spinSlotMachine() {
+  if (playerBalance < slotEntryFee) {
+    alert("Not enough balance to spin ($10 entry fee)!");
+    return;
+  }
+
+  const spinBtn = document.getElementById("btn-spin");
+  if (spinBtn) spinBtn.disabled = true;
+
+  updateBalanceUI(-slotEntryFee);
+  const statusElem = document.getElementById("slot-status");
+  if (statusElem) statusElem.textContent = "Spinning...";
+
+  const reels = [
+    document.getElementById("reel-1"),
+    document.getElementById("reel-2"),
+    document.getElementById("reel-3")
+  ];
+
+  reels.forEach(r => {
+    if (r) r.classList.add("spinning");
+  });
+
+  setTimeout(() => {
+    reels.forEach(r => {
+      if (r) r.classList.remove("spinning");
+    });
+
+    const roll = Math.random();
+    let payout = 1;
+    if (roll > 0.98) {
+      payout = Math.floor(Math.random() * 501) + 500;
+    } else if (roll > 0.80) {
+      payout = Math.floor(Math.random() * 450) + 50;
+    } else {
+      payout = Math.floor(Math.random() * 49) + 1;
+    }
+
+    if (payout >= 500) {
+      reels.forEach(r => { if (r) r.textContent = "🐎"; });
+    } else if (payout >= 50) {
+      reels.forEach(r => { if (r) r.textContent = "💎"; });
+    } else {
+      reels.forEach(r => {
+        if (r) r.textContent = slotSymbols[Math.floor(Math.random() * (slotSymbols.length - 1))];
+      });
+    }
+
+    updateBalanceUI(payout);
+    const net = payout - slotEntryFee;
+    if (statusElem) {
+      statusElem.textContent = `Machine paid $${payout}! (Net: ${net >= 0 ? "+" : ""}${net})`;
+    }
+
+    if (spinBtn && playerBalance >= slotEntryFee) {
+      spinBtn.disabled = false;
+    }
+  }, 900);
 }
