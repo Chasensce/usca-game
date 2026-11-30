@@ -187,4 +187,6 @@ function resolveBlackjack(outcome, message) {
     const payout = baseBet * multiplier;
     updateBalanceUI(payout);
     document.getElementById("bj-streak").textContent = `${winStreak}W (${multiplier}x)`;
-    document.getElementById
+    document.getElementById 
+  }
+}
