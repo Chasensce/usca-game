@@ -1,0 +1,111 @@
+:root {
+  --usca-navy: #002855;
+  --usca-red: #a6192e;
+  --usca-gold: #ffb81c;
+  --felt-green: #145a32;
+}
+
+body {
+  background-color: #f4f6f9;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.usca-header {
+  background-color: var(--usca-navy);
+  color: white;
+  border-bottom: 4px solid var(--usca-red);
+}
+
+.nav-tabs .nav-link {
+  color: var(--usca-navy);
+}
+
+.tab-btn.active {
+  background-color: var(--usca-red) !important;
+  color: white !important;
+  border-color: var(--usca-red) !important;
+}
+
+/* Blackjack Table & 3D Card Flip Animation */
+.blackjack-table {
+  background: radial-gradient(circle, #1e8449, var(--felt-green));
+  border: 6px solid #4a2e16;
+  border-radius: 16px;
+  color: white;
+  padding: 25px;
+}
+
+.min-card-row {
+  min-height: 110px;
+}
+
+.playing-card {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 70px;
+  height: 100px;
+  background: white;
+  color: black;
+  border-radius: 8px;
+  font-weight: bold;
+  font-size: 1.25rem;
+  margin: 5px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.35);
+  animation: cardFlipIn 0.4s ease-out forwards;
+}
+
+.playing-card.red {
+  color: var(--usca-red);
+}
+
+@keyframes cardFlipIn {
+  0% {
+    transform: perspective(600px) rotateY(90deg) scale(0.8);
+    opacity: 0;
+  }
+  100% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Slot Machine & Spin Animation */
+.slot-cabinet {
+  background: var(--usca-navy);
+  border: 5px solid var(--usca-gold);
+  border-radius: 16px;
+  color: white;
+  padding: 30px;
+  text-align: center;
+}
+
+.reel-window {
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+  margin: 25px 0;
+}
+
+.reel {
+  width: 95px;
+  height: 95px;
+  background: white;
+  color: var(--usca-navy);
+  font-size: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 4px solid var(--usca-red);
+}
+
+.reel.spinning {
+  animation: reelBlur 0.12s infinite linear;
+}
+
+@keyframes reelBlur {
+  0% { transform: translateY(-6px); filter: blur(2px); }
+  50% { transform: translateY(6px); filter: blur(3px); }
+  100% { transform: translateY(-6px); filter: blur(2px); }
+}
