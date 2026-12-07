@@ -16,29 +16,26 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 const db = getFirestore(app);
+
+const LEADERBOARD_STORAGE_KEY = "arcadeLeaderboard";
+const STARTING_BALANCE = 500;
+
 const save = parseFloat(localStorage.getItem("uscaGameBalance"));
-window.playerBalance = isNaN(save) ? 500 : save;
+window.playerBalance = isNaN(save) ? STARTING_BALANCE : save;
 
 window.saveBalance = async function(newBalance) {
   window.playerBalance = newBalance;
+  localStorage.setItem("uscaGameBalance", window.playerBalance);
+
   const user = auth.currentUser;
-  if (!user) {
-    localStorage.setItem("uscaGameBalance", window.playerBalance);
-    return;
-  }
+  if (!user) return;
+
   await setDoc(doc(db, "UsersDatabase", user.uid), {
     email: user.email,
     balance: window.playerBalance,
     lastUpdated: new Date().toISOString()
-  },
-{ merge: true }
-);
+  }, { merge: true });
 };
-
-window.addEventListener('DOMContentLoaded', () => {
-  updateBalanceUI(0);
-  loadLeaderboard();
-});
 
 // Logan's Google Sign-In implementation with profile widget rendering
 function googlesignin() {
@@ -56,7 +53,7 @@ function googlesignin() {
 window.googleSignOut = function() {
   signOut(auth).then(() => {
     localStorage.removeItem("uscaGameBalance");
-    window.playerBalance = 500;
+    window.playerBalance = STARTING_BALANCE;
     updateBalanceUI(0);
     console.log('User signed out');
   }).catch((error) => {
@@ -85,16 +82,19 @@ onAuthStateChanged(auth, async (user) => {
     const userData = doc(db, "UsersDatabase", user.uid);
     const getUser = await getDoc(userData);
     if (getUser.exists()) {
-      playerBalance = getUser.data().balance ?? 500;
+      window.playerBalance = getUser.data().balance ?? STARTING_BALANCE;
     } else {
       await setDoc(userData, {
         email: user.email,
-        balance: playerBalance,
+        balance: window.playerBalance,
         lastUpdated: new Date().toISOString()
       }, { merge: true });
     }
-    console.log(playerBalance);
+    console.log(window.playerBalance);
     updateBalanceUI(0);
+    if (window.playerBalance > STARTING_BALANCE) {
+      recordHighScore(window.playerBalance);
+    }
 
     if (!authContainer) return;
     const displayName = user.displayName || "USCA Student";
@@ -119,63 +119,97 @@ onAuthStateChanged(auth, async (user) => {
       </div>
     `;
   } else {
-    authContainer.innerHTML = `
-      <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1">Sign In with Google</button>
-    `;
-    const btn = document.getElementById('btn-google-signin');
-    if (btn) btn.addEventListener('click', googlesignin);
-  }
-});
-
-window.addEventListener('DOMContentLoaded', () => {
-  const gE = document.getElementById('btn-google-signin');
-  if (gE) {
-    gE.addEventListener('click', googlesignin);
-  }
-});
-
-function recordHighScore(gameName, finalScore) {
-  const currentUser = auth.currentUser;
-  const playerName = currentUser ? (currentUser.displayName || currentUser.email) : "Guest Player";
-  let scores = JSON.parse(localStorage.getItem("arcadeLeaderboard")) || [];
-  
-  scores.push({ name: playerName, game: gameName, score: finalScore, date: new Date().toLocaleDateString() });
-
-  // Deduplicate: Keep only the highest score entry per unique player name
-  const highestScoresMap = {};
-  scores.forEach(entry => {
-    if (!highestScoresMap[entry.name] || entry.score > highestScoresMap[entry.name].score) {
-      highestScoresMap[entry.name] = entry;
+    if (authContainer) {
+      authContainer.innerHTML = `
+        <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1">Sign In with Google</button>
+      `;
+      const btn = document.getElementById('btn-google-signin');
+      if (btn) btn.addEventListener('click', googlesignin);
     }
-  });
+  }
+});
 
-  scores = Object.values(highestScoresMap);
-  scores.sort((a, b) => b.score - a.score);
-  scores = scores.slice(0, 5);
+function getCurrentPlayerName() {
+  const currentUser = auth.currentUser;
+  return currentUser ? (currentUser.displayName || currentUser.email || "Guest Player") : "Guest Player";
+}
 
-  localStorage.setItem("arcadeLeaderboard", JSON.stringify(scores));
-  loadLeaderboard();
+function recordHighScore(candidateScore, playerName = getCurrentPlayerName()) {
+  const numericScore = Number(candidateScore);
+  if (!Number.isFinite(numericScore) || numericScore <= STARTING_BALANCE) return [];
+
+  const roundedScore = Math.round(numericScore);
+  const existing = JSON.parse(localStorage.getItem(LEADERBOARD_STORAGE_KEY)) || [];
+  const highestScoresMap = new Map();
+
+  for (const entry of existing) {
+    if (!entry || !entry.name) continue;
+    const prevScore = Number(entry.score) || 0;
+    const currentBest = highestScoresMap.get(entry.name);
+    if (!currentBest || prevScore > currentBest.score) {
+      highestScoresMap.set(entry.name, {
+        name: entry.name,
+        score: Math.round(prevScore),
+        date: entry.date || new Date().toLocaleDateString()
+      });
+    }
+  }
+
+  const priorEntry = highestScoresMap.get(playerName);
+  if (!priorEntry || roundedScore > priorEntry.score) {
+    highestScoresMap.set(playerName, {
+      name: playerName,
+      score: roundedScore,
+      date: new Date().toLocaleDateString()
+    });
+  }
+
+  const topFiveScores = Array.from(highestScoresMap.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(topFiveScores));
+  window.loadLeaderboard();
+  return topFiveScores;
 }
 
 window.loadLeaderboard = function() {
   const tbody = document.getElementById("leaderboard-body");
   if (!tbody) return;
 
-  const scores = JSON.parse(localStorage.getItem("arcadeLeaderboard")) || [];
+  const rawScores = JSON.parse(localStorage.getItem(LEADERBOARD_STORAGE_KEY)) || [];
+  const highestScoresMap = new Map();
+
+  for (const entry of rawScores) {
+    if (!entry || !entry.name) continue;
+    const numericScore = Number(entry.score) || 0;
+    const currentBest = highestScoresMap.get(entry.name);
+    if (!currentBest || numericScore > currentBest.score) {
+      highestScoresMap.set(entry.name, {
+        name: entry.name,
+        score: Math.round(numericScore),
+        date: entry.date || new Date().toLocaleDateString()
+      });
+    }
+  }
+
+  const topFiveScores = Array.from(highestScoresMap.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
   tbody.innerHTML = "";
 
-  if (scores.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No high scores recorded yet. Play a game!</td></tr>`;
+  if (topFiveScores.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted">No high scores recorded yet. Play a game!</td></tr>`;
     return;
   }
 
-  scores.forEach((entry, index) => {
+  topFiveScores.forEach((entry, index) => {
     tbody.innerHTML += `
       <tr>
         <td>#${index + 1}</td>
         <td>${entry.name}</td>
-        <td>${entry.game}</td>
-        <td><strong>$${entry.score.toLocaleString()}</strong></td>
+        <td><strong>$${Number(entry.score).toLocaleString()}</strong></td>
       </tr>
     `;
   });
@@ -193,9 +227,15 @@ window.switchTab = function(tabName, clickedBtn) {
 function updateBalanceUI(amountChange = 0) {
   window.playerBalance += amountChange;
   if (window.playerBalance < 0) window.playerBalance = 0;
-  
+
+  localStorage.setItem("uscaGameBalance", window.playerBalance);
+
   if (amountChange !== 0 && typeof window.saveBalance === "function") {
     window.saveBalance(window.playerBalance);
+  }
+
+  if (amountChange > 0 && window.playerBalance > STARTING_BALANCE) {
+    recordHighScore(window.playerBalance);
   }
 
   const userBalanceElem = document.getElementById("user-balance");
@@ -243,8 +283,8 @@ function startTimer() {
 }
 
 window.stopBlackjackSession = function() {
-  if (window.playerBalance > 500) {
-    recordHighScore("Blackjack", Math.round(window.playerBalance));
+  if (window.playerBalance > STARTING_BALANCE) {
+    recordHighScore(window.playerBalance);
   }
   clearInterval(timerInterval);
   timerInterval = null;
@@ -305,7 +345,7 @@ function renderHands(hideDealerCard = true) {
   const pDiv = document.getElementById("player-cards");
   const dDiv = document.getElementById("dealer-cards");
   if (!pDiv || !dDiv) return;
-  
+
   pDiv.innerHTML = "";
   dDiv.innerHTML = "";
 
@@ -479,9 +519,6 @@ window.spinSlotMachine = function() {
     }
 
     updateBalanceUI(payout);
-    if (window.playerBalance >= 600) {
-      recordHighScore("Slot Machine", Math.round(window.playerBalance));
-    }
 
     const net = payout - slotEntryFee;
     if (statusElem) {
@@ -499,19 +536,19 @@ const dropLine = 625;
 const gravity = 0.35;
 
 const coinImages = [
-    "img/pokerchips/Black Chip.png",
-    "img/pokerchips/Blue Chip.png",
-    "img/pokerchips/Green Chip.png",
-    "img/pokerchips/Red Chip.png",
-    "img/pokerchips/Casino coin.png"
+  "img/pokerchips/Black Chip.png",
+  "img/pokerchips/Blue Chip.png",
+  "img/pokerchips/Green Chip.png",
+  "img/pokerchips/Red Chip.png",
+  "img/pokerchips/Casino coin.png"
 ];
 
 const coinValues = {
-    "img/pokerchips/Black Chip.png": 1,
-    "img/pokerchips/Blue Chip.png": 5,
-    "img/pokerchips/Green Chip.png": 10,
-    "img/pokerchips/Red Chip.png": 15,
-    "img/pokerchips/Casino coin.png": 1000
+  "img/pokerchips/Black Chip.png": 1,
+  "img/pokerchips/Blue Chip.png": 5,
+  "img/pokerchips/Green Chip.png": 10,
+  "img/pokerchips/Red Chip.png": 15,
+  "img/pokerchips/Casino coin.png": 1000
 };
 
 let gameStart = false;
@@ -519,204 +556,208 @@ let score = 0;
 let coins = [];
 
 let pusher = {
-    x: 0,
-    y: 0,
-    width: 800,
-    height: 130,
-    speed: 1.5,
-    direction: 1,
-    isMovingForward: true
+  x: 0,
+  y: 0,
+  width: 800,
+  height: 130,
+  speed: 1.5,
+  direction: 1,
+  isMovingForward: true
 };
 
 let dropper = {
-    x: 0,
-    y: 625,
-    width: 800,
-    height: 75
+  x: 0,
+  y: 625,
+  width: 800,
+  height: 75
 };
 
 function drawGame(ctx, canvas) {
-    if (!ctx || !canvas) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!ctx || !canvas) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = '#05021a';
-    ctx.fillRect(pusher.x, pusher.y, pusher.width, pusher.height);
+  ctx.fillStyle = '#05021a';
+  ctx.fillRect(pusher.x, pusher.y, pusher.width, pusher.height);
 
-    ctx.fillStyle = '#05021a';
-    ctx.fillRect(dropper.x, dropper.y, dropper.width, dropper.height);
+  ctx.fillStyle = '#05021a';
+  ctx.fillRect(dropper.x, dropper.y, dropper.width, dropper.height);
 
-    ctx.strokeStyle = '#ff007f';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-20, startLine);
-    ctx.lineTo(900, startLine);
-    ctx.stroke();
+  ctx.strokeStyle = '#ff007f';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-20, startLine);
+  ctx.lineTo(900, startLine);
+  ctx.stroke();
 
-    ctx.strokeStyle = '#00f0ff';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-20, dropLine);
-    ctx.lineTo(900, dropLine);
-    ctx.stroke();
+  ctx.strokeStyle = '#00f0ff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-20, dropLine);
+  ctx.lineTo(900, dropLine);
+  ctx.stroke();
 }
 
 function pusherAnimation() {
-    pusher.y += pusher.speed * pusher.direction;
+  pusher.y += pusher.speed * pusher.direction;
 
-    if (pusher.y + pusher.height >= startLine) {
-        pusher.y = startLine - pusher.height;
-        pusher.direction = -1;
-    }
+  if (pusher.y + pusher.height >= startLine) {
+    pusher.y = startLine - pusher.height;
+    pusher.direction = -1;
+  }
 
-    if (pusher.y <= 10) {
-        pusher.y = 10;
-        pusher.direction = 1;
-    }
+  if (pusher.y <= 10) {
+    pusher.y = 10;
+    pusher.direction = 1;
+  }
 }
 
 function addCoin(canvas) {
-    if (!canvas) return;
-    const ci = new Image();
-    let src;
+  if (!canvas) return;
+  const ci = new Image();
+  let src;
 
-    if (Math.floor(Math.random() * 10000) === 0) {
-        src = "img/pokerchips/Casino coin.png";
-    } else {
-        const randomCoin = Math.floor(Math.random() * (coinImages.length - 1));
-        src = coinImages[randomCoin];
-    }
-    ci.src = src;
+  if (Math.floor(Math.random() * 10000) === 0) {
+    src = "img/pokerchips/Casino coin.png";
+  } else {
+    const randomCoin = Math.floor(Math.random() * (coinImages.length - 1));
+    src = coinImages[randomCoin];
+  }
+  ci.src = src;
 
-    const coin = {
-        x: Math.random() * (canvas.width - 50),
-        y: startLine - 25,
-        width: 50,
-        height: 50,
-        image: ci,
-        speedX: 0,
-        speedY: 0,
-        value: coinValues[src],
-        pushed: false,
-    };
-    coins.push(coin);
+  const coin = {
+    x: Math.random() * (canvas.width - 50),
+    y: startLine - 25,
+    width: 50,
+    height: 50,
+    image: ci,
+    speedX: 0,
+    speedY: 0,
+    value: coinValues[src],
+    pushed: false,
+  };
+  coins.push(coin);
 }
 
 function pushCoins(coin, pushAmount, visited = new Set()) {
-    if (visited.has(coin)) return;
-    visited.add(coin);
+  if (visited.has(coin)) return;
+  visited.add(coin);
 
-    coin.y += pushAmount;
-    coin.pushed = true;
+  coin.y += pushAmount;
+  coin.pushed = true;
 
-    for (const other of coins) {
-        if (other === coin || visited.has(other)) continue;
+  for (const other of coins) {
+    if (other === coin || visited.has(other)) continue;
 
-        const overlapX =
-            coin.x < other.x + other.width &&
-            coin.x + coin.width > other.x;
-        const overlapY =
-            coin.y < other.y + other.height &&
-            coin.y + coin.height > other.y;
+    const overlapX =
+      coin.x < other.x + other.width &&
+      coin.x + coin.width > other.x;
+    const overlapY =
+      coin.y < other.y + other.height &&
+      coin.y + coin.height > other.y;
 
-        if (overlapX && overlapY) {
-            pushCoins(other, pushAmount, visited);
-        }
+    if (overlapX && overlapY) {
+      pushCoins(other, pushAmount, visited);
     }
+  }
 }
 
 function updateCoins() {
-    for (let i = coins.length - 1; i >= 0; i--) {
-        const coin = coins[i];
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const coin = coins[i];
 
-        coin.x += coin.speedX;
-        coin.y += coin.speedY;
-        coin.pushed = false;
+    coin.x += coin.speedX;
+    coin.y += coin.speedY;
+    coin.pushed = false;
 
-        if (coin.x <= 0) {
-            coin.x = 0;
-            coin.speedX = 0;
-        }
-        if (coin.x + coin.width >= 800) {
-            coin.x = 800 - coin.width;
-            coin.speedX = 0;
-        }
-        if (coin.y >= dropLine) {
-            score += coin.value;
-            const scoreValElem = document.getElementById('scoreValue');
-            if (scoreValElem) scoreValElem.textContent = score;
-            updateBalanceUI(coin.value);
-            window.playerBalance += coin.value;
-            if (score >= 50) {
-                recordHighScore("Coin Pusher", score);
-            }
+    if (coin.x <= 0) {
+      coin.x = 0;
+      coin.speedX = 0;
+    }
+    if (coin.x + coin.width >= 800) {
+      coin.x = 800 - coin.width;
+      coin.speedX = 0;
+    }
+    if (coin.y >= dropLine) {
+      score += coin.value;
+      const scoreValElem = document.getElementById('scoreValue');
+      if (scoreValElem) scoreValElem.textContent = score;
+      updateBalanceUI(coin.value);
 
-            coins.splice(i, 1);
-        }
-      }
+      coins.splice(i, 1);
+    }
+  }
 }
 
 function drawCoins(ctx) {
-    if (!ctx) return;
-    for (const coin of coins) {
-        if (coin.image.complete && coin.image.naturalWidth > 0) {
-            ctx.drawImage(coin.image, coin.x, coin.y, coin.width, coin.height);
-        }
+  if (!ctx) return;
+  for (const coin of coins) {
+    if (coin.image.complete && coin.image.naturalWidth > 0) {
+      ctx.drawImage(coin.image, coin.x, coin.y, coin.width, coin.height);
     }
+  }
 }
 
 function collisonDetection() {
   const pusherBottom = pusher.y + pusher.height;
-    if (!gameStart || pusher.direction !== 1) return;
-    for (const coin of coins) {
-        if (
-            coin.x < pusher.x + pusher.width &&
-            coin.x + coin.width > pusher.x &&
-            coin.y <= pusher.y + pusher.height &&
-            coin.y + coin.height > pusher.y
-        ) {
-            const over = pusherBottom - coin.y;
-            if (over > 0) {
-                pushCoins(coin, over);
-            }
-        }
+  if (!gameStart || pusher.direction !== 1) return;
+  for (const coin of coins) {
+    if (
+      coin.x < pusher.x + pusher.width &&
+      coin.x + coin.width > pusher.x &&
+      coin.y <= pusher.y + pusher.height &&
+      coin.y + coin.height > pusher.y
+    ) {
+      const over = pusherBottom - coin.y;
+      if (over > 0) {
+        pushCoins(coin, over);
+      }
     }
+  }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  updateBalanceUI(0);
+  window.loadLeaderboard();
+
+  const gE = document.getElementById('btn-google-signin');
+  if (gE) {
+    gE.addEventListener('click', googlesignin);
+  }
+
   const canvas = document.getElementById('canvas');
-    const ctx = canvas ? canvas.getContext('2d') : null;
-    const coinBtn = document.getElementById("coinButton");
+  const ctx = canvas ? canvas.getContext('2d') : null;
+  const coinBtn = document.getElementById("coinButton");
 
-    if (coinBtn) {
-        coinBtn.addEventListener('click', function () {
-            if (window.playerBalance < 1) {
-                alert("Not enough balance to add a coin!");
-                return;
-            }
-            updateBalanceUI(-1);
-            gameStart = true;
-            addCoin(canvas);
-        });
-    }
+  if (coinBtn) {
+    coinBtn.addEventListener('click', function () {
+      if (window.playerBalance < 1) {
+        alert("Not enough balance to add a coin!");
+        return;
+      }
+      updateBalanceUI(-1);
+      gameStart = true;
+      addCoin(canvas);
+    });
+  }
 
-    if (canvas) {
-        for (let i = 0; i < 250; i++) {
-            addCoin(canvas);
-            const c = coins[coins.length - 1];
-            if (c) {
-                c.y = startLine + 25 + Math.random() * (dropLine - startLine - 75);
-            }
-        }
+  if (canvas) {
+    for (let i = 0; i < 250; i++) {
+      addCoin(canvas);
+      const c = coins[coins.length - 1];
+      if (c) {
+        c.y = startLine + 25 + Math.random() * (dropLine - startLine - 75);
+      }
     }
-function gameLoop() {
+  }
+
+  function gameLoop() {
     pusherAnimation();
     collisonDetection();
     updateCoins();
     drawGame(ctx, canvas);
     drawCoins(ctx);
     requestAnimationFrame(gameLoop);
-}
+  }
 
-gameLoop();
-
+  gameLoop();
 });
