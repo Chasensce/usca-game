@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyClHh_spNisEgmNvnwZebUosKFGdHAWjKw",
@@ -16,8 +16,24 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 const db = getFirestore(app);
+const save = parseFloat(localStorage.getItem("uscaGameBalance"));
+window.playerBalance = isNaN(save) ? 500 : save;
 
-let playerBalance = parseFloat(localStorage.getItem("uscaGameBalance")) || 500;
+window.saveBalance = async function(newBalance) {
+  window.playerBalance = newBalance;
+  const user = auth.currentUser;
+  if (!user) {
+    localStorage.setItem("uscaGameBalance", window.playerBalance);
+    return;
+  }
+  await setDoc(doc(db, "UsersDatabase", user.uid), {
+    email: user.email,
+    balance: window.playerBalance,
+    lastUpdated: new Date().toISOString()
+  },
+{ merge: true }
+);
+};
 
 window.addEventListener('DOMContentLoaded', () => {
   updateBalanceUI(0);
@@ -39,6 +55,9 @@ function googlesignin() {
 
 window.googleSignOut = function() {
   signOut(auth).then(() => {
+    localStorage.removeItem("uscaGameBalance");
+    window.playerBalance = 500;
+    updateBalanceUI(0);
     console.log('User signed out');
   }).catch((error) => {
     console.log('Sign out error', error);
@@ -59,11 +78,25 @@ window.addEventListener('click', () => {
 });
 
 // Firebase Auth State Observer for Navbar Profile Widget
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   const authContainer = document.getElementById("auth-container");
-  if (!authContainer) return;
 
   if (user) {
+    const userData = doc(db, "UsersDatabase", user.uid);
+    const getUser = await getDoc(userData);
+    if (getUser.exists()) {
+      playerBalance = getUser.data().balance ?? 500;
+    } else {
+      await setDoc(userData, {
+        email: user.email,
+        balance: playerBalance,
+        lastUpdated: new Date().toISOString()
+      }, { merge: true });
+    }
+    console.log(playerBalance);
+    updateBalanceUI(0);
+
+    if (!authContainer) return;
     const displayName = user.displayName || "USCA Student";
     const email = user.email || "";
     const initial = displayName.charAt(0).toUpperCase();
@@ -158,26 +191,28 @@ window.switchTab = function(tabName, clickedBtn) {
 };
 
 function updateBalanceUI(amountChange = 0) {
-  playerBalance += amountChange;
-  if (playerBalance < 0) playerBalance = 0;
+  window.playerBalance += amountChange;
+  if (window.playerBalance < 0) window.playerBalance = 0;
   
-  localStorage.setItem("uscaGameBalance", playerBalance);
+  if (amountChange !== 0 && typeof window.saveBalance === "function") {
+    window.saveBalance(window.playerBalance);
+  }
 
   const userBalanceElem = document.getElementById("user-balance");
-  if (userBalanceElem) userBalanceElem.textContent = `$${playerBalance.toFixed(2)}`;
+  if (userBalanceElem) userBalanceElem.textContent = `$${window.playerBalance.toFixed(2)}`;
 
   const dashBalanceElem = document.getElementById("dashboard-balance");
-  if (dashBalanceElem) dashBalanceElem.textContent = `$${playerBalance.toFixed(2)}`;
+  if (dashBalanceElem) dashBalanceElem.textContent = `$${window.playerBalance.toFixed(2)}`;
 
   const cashValElem = document.getElementById("cashValue");
-  if (cashValElem) cashValElem.textContent = playerBalance.toFixed(2);
+  if (cashValElem) cashValElem.textContent = window.playerBalance.toFixed(2);
 
   const spinBtn = document.getElementById("btn-spin");
   if (spinBtn) {
-    spinBtn.disabled = playerBalance < 10;
+    spinBtn.disabled = window.playerBalance < 10;
   }
 
-  if (playerBalance <= 0) {
+  if (window.playerBalance <= 0) {
     window.stopBlackjackSession();
     const dealBtn = document.getElementById("btn-deal");
     if (dealBtn) dealBtn.disabled = true;
@@ -208,8 +243,8 @@ function startTimer() {
 }
 
 window.stopBlackjackSession = function() {
-  if (playerBalance > 500) {
-    recordHighScore("Blackjack", Math.round(playerBalance));
+  if (window.playerBalance > 500) {
+    recordHighScore("Blackjack", Math.round(window.playerBalance));
   }
   clearInterval(timerInterval);
   timerInterval = null;
@@ -229,7 +264,7 @@ window.stopBlackjackSession = function() {
   if (streakElem) streakElem.textContent = "0";
   if (hitBtn) hitBtn.disabled = true;
   if (standBtn) standBtn.disabled = true;
-  if (dealBtn) dealBtn.disabled = playerBalance < baseBet;
+  if (dealBtn) dealBtn.disabled = window.playerBalance < baseBet;
   if (statusElem) statusElem.textContent = "Session ended. Score logged to database!";
 };
 
@@ -295,7 +330,7 @@ function renderHands(hideDealerCard = true) {
 }
 
 window.startBlackjackRound = function() {
-  if (playerBalance < baseBet) {
+  if (window.playerBalance < baseBet) {
     alert("Insufficient funds for the $20 base bet!");
     return;
   }
@@ -396,7 +431,7 @@ const slotEntryFee = 10;
 const slotSymbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "🐎"];
 
 window.spinSlotMachine = function() {
-  if (playerBalance < slotEntryFee) {
+  if (window.playerBalance < slotEntryFee) {
     alert("Not enough balance to spin ($10 entry fee)!");
     return;
   }
@@ -444,8 +479,8 @@ window.spinSlotMachine = function() {
     }
 
     updateBalanceUI(payout);
-    if (playerBalance >= 600) {
-      recordHighScore("Slot Machine", Math.round(playerBalance));
+    if (window.playerBalance >= 600) {
+      recordHighScore("Slot Machine", Math.round(window.playerBalance));
     }
 
     const net = payout - slotEntryFee;
@@ -453,7 +488,7 @@ window.spinSlotMachine = function() {
       statusElem.textContent = `Machine paid $${payout}! (Net: ${net >= 0 ? "+" : ""}${net})`;
     }
 
-    if (spinBtn && playerBalance >= slotEntryFee) {
+    if (spinBtn && window.playerBalance >= slotEntryFee) {
       spinBtn.disabled = false;
     }
   }, 900);
@@ -610,7 +645,7 @@ function updateCoins() {
             const scoreValElem = document.getElementById('scoreValue');
             if (scoreValElem) scoreValElem.textContent = score;
             updateBalanceUI(coin.value);
-            
+            window.playerBalance += coin.value;
             if (score >= 50) {
                 recordHighScore("Coin Pusher", score);
             }
@@ -654,7 +689,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (coinBtn) {
         coinBtn.addEventListener('click', function () {
-            if (playerBalance < 1) {
+            if (window.playerBalance < 1) {
                 alert("Not enough balance to add a coin!");
                 return;
             }
