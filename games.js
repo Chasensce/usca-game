@@ -554,7 +554,7 @@ function addCoin(canvas) {
 
     const coin = {
         x: Math.random() * (canvas.width - 50),
-        y: startLine,
+        y: startLine - 25,
         width: 50,
         height: 50,
         image: ci,
@@ -562,37 +562,40 @@ function addCoin(canvas) {
         speedY: 0,
         value: coinValues[src],
         pushed: false,
-        fromButton: false,
-        pushRemain: 0
     };
     coins.push(coin);
+}
+
+function pushCoins(coin, pushAmount, visited = new Set()) {
+    if (visited.has(coin)) return;
+    visited.add(coin);
+
+    coin.y += pushAmount;
+    coin.pushed = true;
+
+    for (const other of coins) {
+        if (other === coin || visited.has(other)) continue;
+
+        const overlapX =
+            coin.x < other.x + other.width &&
+            coin.x + coin.width > other.x;
+        const overlapY =
+            coin.y < other.y + other.height &&
+            coin.y + coin.height > other.y;
+
+        if (overlapX && overlapY) {
+            pushCoins(other, pushAmount, visited);
+        }
+    }
 }
 
 function updateCoins() {
     for (let i = coins.length - 1; i >= 0; i--) {
         const coin = coins[i];
-        const previousY = coin.y;
-
-        if (coin.pushed) {
-            const step = pusher.speed;
-            coin.speedY = 0.5;
-
-            if (coin.pushRemain > 0) {
-                coin.pushRemain -= step;
-                if (coin.pushRemain <= 0 && coin.y + coin.height < dropLine) {
-                    coin.pushed = false;
-                }
-            }
-        } else {
-            coin.speedY += gravity;
-        }
 
         coin.x += coin.speedX;
         coin.y += coin.speedY;
-        if (coin.fromButton && coin.y > startLine) {
-            coin.y = startLine;
-            coin.speedY = 0;
-        }
+        coin.pushed = false;
 
         if (coin.x <= 0) {
             coin.x = 0;
@@ -613,36 +616,8 @@ function updateCoins() {
             }
 
             coins.splice(i, 1);
-            continue;
         }
-        if (!coin.pushed && coin.y + coin.height >= dropLine) {
-            coin.y = dropLine - coin.height;
-            coin.speedY = 0;
-            coin.fromButton = false;
-        }
-
-        if (!coin.pushed) {
-            for (let j = 0; j < coins.length; j++) {
-                if (i !== j) {
-                    const coinA = coins[j];
-                    const hOverlap =
-                        coin.x < coinA.x + coinA.width &&
-                        coin.x + coin.width > coinA.x;
-
-                    const landedOnCoin =
-                        previousY + coin.height <= coinA.y + 5 &&
-                        coin.y + coin.height >= coinA.y;
-
-                    if (hOverlap && landedOnCoin && coin.speedY > 0) {
-                        if (coinA.y - coin.height >= startLine) {
-                            coin.y = coinA.y - coin.height;
-                        }
-                        coin.speedY = 0;
-                    }
-                }
-            }
-        }
-    }
+      }
 }
 
 function drawCoins(ctx) {
@@ -654,8 +629,29 @@ function drawCoins(ctx) {
     }
 }
 
+function collisonDetection() {
+  const pusherBottom = pusher.y + pusher.height;
+    if (!gameStart || pusher.direction !== 1) return;
+    for (const coin of coins) {
+        if (
+            coin.x < pusher.x + pusher.width &&
+            coin.x + coin.width > pusher.x &&
+            coin.y <= pusher.y + pusher.height &&
+            coin.y + coin.height > pusher.y
+        ) {
+            const over = pusherBottom - coin.y;
+            if (over > 0) {
+                pushCoins(coin, over);
+            }
+        }
+    }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  const canvas = document.getElementById('canvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
     const coinBtn = document.getElementById("coinButton");
+
     if (coinBtn) {
         coinBtn.addEventListener('click', function () {
             if (playerBalance < 1) {
@@ -664,37 +660,28 @@ window.addEventListener('DOMContentLoaded', () => {
             }
             updateBalanceUI(-1);
             gameStart = true;
-            const canvas = document.getElementById('canvas');
             addCoin(canvas);
-            const newCoin = coins[coins.length - 1];
-            if (newCoin) {
-                newCoin.y = startLine;
-                newCoin.fromButton = true;
-            }
         });
     }
 
-    const canvas = document.getElementById('canvas');
     if (canvas) {
         for (let i = 0; i < 250; i++) {
             addCoin(canvas);
             const c = coins[coins.length - 1];
             if (c) {
-                c.y = startLine + 50 + Math.random() * (dropLine - startLine - 100);
+                c.y = startLine + 25 + Math.random() * (dropLine - startLine - 75);
             }
         }
     }
-    gameLoop();
-});
-
 function gameLoop() {
-    const canvas = document.getElementById('canvas');
-    if (canvas) {
-        const ctx = canvas.getContext('2d');
-        pusherAnimation();
-        updateCoins();
-        drawGame(ctx, canvas);
-        drawCoins(ctx);
-    }
+    pusherAnimation();
+    collisonDetection();
+    updateCoins();
+    drawGame(ctx, canvas);
+    drawCoins(ctx);
     requestAnimationFrame(gameLoop);
 }
+
+gameLoop();
+
+});
