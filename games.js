@@ -1,23 +1,48 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyClHh_spNisEgmNvnwZebUosKFGdHAWjKw",
+  authDomain: "usca-game-login.firebaseapp.com",
+  projectId: "usca-game-login",
+  storageBucket: "usca-game-login.firebasestorage.app",
+  messagingSenderId: "254785284337",
+  appId: "1:254785284337:web:d43b21dfe2132142a32150",
+  measurementId: "G-8QTNPZVH5Q"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+const db = getFirestore(app);
+
 let playerBalance = parseFloat(localStorage.getItem("uscaGameBalance")) || 500;
 
 window.addEventListener('DOMContentLoaded', () => {
   updateBalanceUI(0);
   loadLeaderboard();
-  checkAuthState();
 });
 
-window.googlesignin = function() {
-  const googleUser = {
-    displayName: "Chasen Scearce",
-    email: "csparksville@gmail.com"
-  };
-  localStorage.setItem("uscaGoogleUser", JSON.stringify(googleUser));
-  checkAuthState();
-};
+// Logan's Google Sign-In implementation with profile widget rendering
+function googlesignin() {
+  console.log('Google sign-in button clicked');
+  signInWithPopup(auth, googleProvider)
+    .then((result) => {
+      const user = result.user;
+      console.log(user);
+    }).catch((error) => {
+      console.log(error);
+      alert("Sign-in failed: " + error.message);
+    });
+}
 
 window.googleSignOut = function() {
-  localStorage.removeItem("uscaGoogleUser");
-  checkAuthState();
+  signOut(auth).then(() => {
+    console.log('User signed out');
+  }).catch((error) => {
+    console.log('Sign out error', error);
+  });
 };
 
 window.toggleProfileCard = function(event) {
@@ -33,16 +58,14 @@ window.addEventListener('click', () => {
   if (card) card.classList.remove("active");
 });
 
-function checkAuthState() {
+// Firebase Auth State Observer for Navbar Profile Widget
+onAuthStateChanged(auth, (user) => {
   const authContainer = document.getElementById("auth-container");
   if (!authContainer) return;
 
-  const savedUserJson = localStorage.getItem("uscaGoogleUser");
-
-  if (savedUserJson) {
-    const user = JSON.parse(savedUserJson);
-    const displayName = user.displayName;
-    const email = user.email;
+  if (user) {
+    const displayName = user.displayName || "USCA Student";
+    const email = user.email || "";
     const initial = displayName.charAt(0).toUpperCase();
 
     authContainer.innerHTML = `
@@ -64,20 +87,28 @@ function checkAuthState() {
     `;
   } else {
     authContainer.innerHTML = `
-      <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1" onclick="googlesignin()">Sign In with Google</button>
+      <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1">Sign In with Google</button>
     `;
+    const btn = document.getElementById('btn-google-signin');
+    if (btn) btn.addEventListener('click', googlesignin);
   }
-}
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  const gE = document.getElementById('btn-google-signin');
+  if (gE) {
+    gE.addEventListener('click', googlesignin);
+  }
+});
 
 function recordHighScore(gameName, finalScore) {
-  const savedUserJson = localStorage.getItem("uscaGoogleUser");
-  const playerName = savedUserJson ? JSON.parse(savedUserJson).displayName : "Guest Player";
+  const currentUser = auth.currentUser;
+  const playerName = currentUser ? (currentUser.displayName || currentUser.email) : "Guest Player";
   let scores = JSON.parse(localStorage.getItem("arcadeLeaderboard")) || [];
   
-  // Push new score entry
   scores.push({ name: playerName, game: gameName, score: finalScore, date: new Date().toLocaleDateString() });
 
-  // Deduplicate: Keep only the highest score entry for each unique player name
+  // Deduplicate: Keep only the highest score entry per unique player name
   const highestScoresMap = {};
   scores.forEach(entry => {
     if (!highestScoresMap[entry.name] || entry.score > highestScoresMap[entry.name].score) {
@@ -85,7 +116,6 @@ function recordHighScore(gameName, finalScore) {
     }
   });
 
-  // Convert map back to array, sort descending by score, and limit to top 5
   scores = Object.values(highestScoresMap);
   scores.sort((a, b) => b.score - a.score);
   scores = scores.slice(0, 5);
@@ -355,10 +385,10 @@ function resolveBlackjack(outcome, message) {
     lossStreak++;
     winStreak = 0;
     const multiplier = Math.pow(2, lossStreak - 1);
-    const deduction = baseBet * multiplier;
-    updateBalanceUI(-deduction);
+    const penalty = baseBet * multiplier;
+    updateBalanceUI(-penalty);
     if (streakElem) streakElem.textContent = `${lossStreak}L (${multiplier}x)`;
-    if (statusElem) statusElem.textContent = `${message} Loss Streak ${lossStreak} (${multiplier}x) -> -$${deduction}!`;
+    if (statusElem) statusElem.textContent = `${message} Loss Streak ${lossStreak} (${multiplier}x) -> -$${penalty}!`;
   }
 }
 
