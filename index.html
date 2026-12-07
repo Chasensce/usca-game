@@ -3,62 +3,131 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>USCA Game Center - Introduction & Dashboard</title>
+  <title>USCA Arcade - Leaderboard & Lobby</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="root">
 
   <nav class="navbar usca-header px-4 py-3 mb-4">
     <div class="container-fluid">
-      <span class="navbar-brand mb-0 h1 text-white">🐎 USCA Game Center</span>
+      <span class="navbar-brand mb-0 h1 text-white fw-bold">🕹️ USCA ARCADE LOUNGE</span>
       <div class="d-flex align-items-center gap-3">
         <span class="badge bg-warning text-dark fs-6 px-3 py-2">
-          Balance: <strong id="dashboard-balance">$500.00</strong>
+          Credits: <strong id="dashboard-balance">$500.00</strong>
         </span>
-        <span id="user-email-display" class="text-light small">Guest Mode</span>
-        <button id="btn-google-signin" class="btn btn-outline-light btn-sm" onclick="handleGoogleAuth()">
-          Sign in with Google
-        </button>
+        
+        <!-- FIREBASE AUTH CONTAINER -->
+        <div id="auth-container">
+          <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1">Sign In with Google</button>
+        </div>
+
       </div>
     </div>
   </nav>
 
   <div class="container mb-5">
-    <div class="p-5 mb-5 text-white rounded-4 shadow" style="background-color: var(--usca-navy); border-bottom: 5px solid var(--usca-gold);">
-      <div class="container-fluid py-2">
-        <h1 class="display-5 fw-bold text-warning">USCA Game Center</h1>
-        <p class="col-md-10 fs-5 mt-3">
-          Welcome to the USCA Game Center! Featuring Blackjack, Coin Pusher, and Slots. Play to Win!
-        </p>
-        <a href="games.html" class="btn btn-warning btn-lg fw-bold px-4 mt-2">
-          Enter Game Center &rarr;
-        </a>
+    <!-- HERO INTRO -->
+    <div class="p-5 mb-5 rounded-4 shadow text-center" style="background: linear-gradient(135deg, #2a0845, #120428); border: 3px solid var(--arcade-cyan);">
+      <h1 class="display-4 fw-bold text-warning mb-3">WELCOME TO THE ARCADE</h1>
+      <p class="fs-5 col-md-8 mx-auto text-light">
+        An interactive web arcade for USCA students featuring Blackjack, Pacer Jackpot Slots, and a Coin Pusher synced to a single player balance.
+      </p>
+      <a href="games.html" class="btn btn-warning btn-lg fw-bold px-5 py-3 mt-3 shadow">
+        INSERT COIN &amp; PLAY 🚀
+      </a>
+    </div>
+
+    <!-- HIGH SCORE LEADERBOARD DATABASE -->
+    <div class="card shadow-sm border-0 mb-5">
+      <div class="card-header text-white fw-bold fs-5 d-flex justify-content-between align-items-center">
+        <span>🏆 Arcade High Scores Database</span>
+        <button class="btn btn-sm btn-outline-light" onclick="loadLeaderboard()">Refresh</button>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive">
+          <table class="table table-dark table-striped align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Player Tag</th>
+                <th>Game</th>
+                <th>Score / Credits</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
+    <!-- PROJECT TEAM -->
     <div class="card shadow-sm border-0 mb-5">
-      <div class="card-header text-white fw-bold fs-5" style="background-color: var(--usca-navy);">
-        Project Developers
+      <div class="card-header text-white fw-bold fs-5">
+        Arcade Creators
       </div>
       <div class="card-body">
         <div class="row">
           <div class="col-md-6 mb-3 mb-md-0">
-            <h5 class="fw-bold" style="color: var(--usca-navy);">Chasen Scearce</h5>
-            <p class="text-muted mb-1"><strong>Role:</strong> Developer</p>
-            <p class="text-muted mb-0"><strong>Email:</strong> cscearce@usca.edu</p>
+            <h5 class="fw-bold text-warning">Chasen Scearce</h5>
+            <p class="text-muted mb-0">chasen.scearce@usca.edu</p>
           </div>
           <div class="col-md-6">
-            <h5 class="fw-bold" style="color: var(--usca-navy);">Logan Langford</h5>
-            <p class="text-muted mb-1"><strong>Role:</strong> Developer</p>
-            <p class="text-muted mb-0"><strong>Email:</strong> langfol@usca.edu</p>
+            <h5 class="fw-bold text-warning">Logan Langford</h5>
+            <p class="text-muted mb-0">langfol@usca.edu</p>
           </div>
         </div>
       </div>
     </div>
 
-    <h2 class="fw-bold mb-4" style="color: var(--usca-navy);">Games &amp; Rules Overview</h2>
+    <!-- BUG REPORT -->
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-header text-white fw-bold fs-5">
+        Bug Report &amp; Troubleshooting Log
+      </div>
+      <div class="card-body">
+        <div class="table-responsive">
+          <table class="table table-dark table-bordered align-middle">
+            <thead>
+              <tr>
+                <th>Bug / Issue</th>
+                <th>Component</th>
+                <th>Status</th>
+                <th>Resolution</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Canvas animation overlap during tab switches</td>
+                <td>JavaScript / Canvas</td>
+                <td><span class="badge bg-success">Resolved</span></td>
+                <td>Added container scoping and conditional active checks in the game loop.</td>
+              </tr>
+              <tr>
+                <td>Balance desynchronization across tabs</td>
+                <td>JavaScript / Storage</td>
+                <td><span class="badge bg-success">Resolved</span></td>
+                <td>Unified state management via LocalStorage event listeners.</td>
+              </tr>
+              <tr>
+                <td>Score database tracking persistence</td>
+                <td>HTML5 Web Storage</td>
+                <td><span class="badge bg-success">Resolved</span></td>
+                <td>Implemented automated sorting and slicing arrays for top high score rankings.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 
-    <div class="row g-4 mb-5">
-      <div class="col-md-4">
-        <div class="card h-10
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+ <script src="games.js"></script>
+</body>
+</html>

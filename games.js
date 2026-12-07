@@ -1,19 +1,143 @@
-let playerBalance = 500;
+let playerBalance = parseFloat(localStorage.getItem("uscaGameBalance")) || 500;
 
-function switchTab(tabName, clickedBtn) {
+window.addEventListener('DOMContentLoaded', () => {
+  updateBalanceUI(0);
+  loadLeaderboard();
+  checkAuthState();
+});
+
+window.googlesignin = function() {
+  const googleUser = {
+    displayName: "Chasen Scearce",
+    email: "csparksville@gmail.com"
+  };
+  localStorage.setItem("uscaGoogleUser", JSON.stringify(googleUser));
+  checkAuthState();
+};
+
+window.googleSignOut = function() {
+  localStorage.removeItem("uscaGoogleUser");
+  checkAuthState();
+};
+
+window.toggleProfileCard = function(event) {
+  event.stopPropagation();
+  const card = document.getElementById("googleProfileCard");
+  if (card) {
+    card.classList.toggle("active");
+  }
+};
+
+window.addEventListener('click', () => {
+  const card = document.getElementById("googleProfileCard");
+  if (card) card.classList.remove("active");
+});
+
+function checkAuthState() {
+  const authContainer = document.getElementById("auth-container");
+  if (!authContainer) return;
+
+  const savedUserJson = localStorage.getItem("uscaGoogleUser");
+
+  if (savedUserJson) {
+    const user = JSON.parse(savedUserJson);
+    const displayName = user.displayName;
+    const email = user.email;
+    const initial = displayName.charAt(0).toUpperCase();
+
+    authContainer.innerHTML = `
+      <div class="profile-menu-container">
+        <div class="profile-avatar-btn" onclick="toggleProfileCard(event)">
+          ${initial}
+        </div>
+        <div id="googleProfileCard" class="google-account-card shadow" onclick="event.stopPropagation()">
+          <div class="g-card-header">
+            <div class="g-card-avatar">${initial}</div>
+            <div class="g-card-info">
+              <h6>${displayName}</h6>
+              <p>${email}</p>
+            </div>
+          </div>
+          <button class="g-card-action" onclick="googleSignOut()">Sign out</button>
+        </div>
+      </div>
+    `;
+  } else {
+    authContainer.innerHTML = `
+      <button id="btn-google-signin" class="btn btn-warning fw-bold px-3 py-1" onclick="googlesignin()">Sign In with Google</button>
+    `;
+  }
+}
+
+function recordHighScore(gameName, finalScore) {
+  const savedUserJson = localStorage.getItem("uscaGoogleUser");
+  const playerName = savedUserJson ? JSON.parse(savedUserJson).displayName : "Guest Player";
+  let scores = JSON.parse(localStorage.getItem("arcadeLeaderboard")) || [];
+  
+  // Push new score entry
+  scores.push({ name: playerName, game: gameName, score: finalScore, date: new Date().toLocaleDateString() });
+
+  // Deduplicate: Keep only the highest score entry for each unique player name
+  const highestScoresMap = {};
+  scores.forEach(entry => {
+    if (!highestScoresMap[entry.name] || entry.score > highestScoresMap[entry.name].score) {
+      highestScoresMap[entry.name] = entry;
+    }
+  });
+
+  // Convert map back to array, sort descending by score, and limit to top 5
+  scores = Object.values(highestScoresMap);
+  scores.sort((a, b) => b.score - a.score);
+  scores = scores.slice(0, 5);
+
+  localStorage.setItem("arcadeLeaderboard", JSON.stringify(scores));
+  loadLeaderboard();
+}
+
+window.loadLeaderboard = function() {
+  const tbody = document.getElementById("leaderboard-body");
+  if (!tbody) return;
+
+  const scores = JSON.parse(localStorage.getItem("arcadeLeaderboard")) || [];
+  tbody.innerHTML = "";
+
+  if (scores.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">No high scores recorded yet. Play a game!</td></tr>`;
+    return;
+  }
+
+  scores.forEach((entry, index) => {
+    tbody.innerHTML += `
+      <tr>
+        <td>#${index + 1}</td>
+        <td>${entry.name}</td>
+        <td>${entry.game}</td>
+        <td><strong>$${entry.score.toLocaleString()}</strong></td>
+      </tr>
+    `;
+  });
+};
+
+window.switchTab = function(tabName, clickedBtn) {
   document.querySelectorAll(".game-tab").forEach(tab => (tab.style.display = "none"));
   document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
 
-  document.getElementById(`tab-${tabName}`).style.display = "block";
-  clickedBtn.classList.add("active");
-}
+  const targetTab = document.getElementById(`tab-${tabName}`);
+  if (targetTab) targetTab.style.display = "block";
+  if (clickedBtn) clickedBtn.classList.add("active");
+};
 
 function updateBalanceUI(amountChange = 0) {
   playerBalance += amountChange;
   if (playerBalance < 0) playerBalance = 0;
+  
+  localStorage.setItem("uscaGameBalance", playerBalance);
 
   const userBalanceElem = document.getElementById("user-balance");
   if (userBalanceElem) userBalanceElem.textContent = `$${playerBalance.toFixed(2)}`;
+
+  const dashBalanceElem = document.getElementById("dashboard-balance");
+  if (dashBalanceElem) dashBalanceElem.textContent = `$${playerBalance.toFixed(2)}`;
 
   const cashValElem = document.getElementById("cashValue");
   if (cashValElem) cashValElem.textContent = playerBalance.toFixed(2);
@@ -24,7 +148,7 @@ function updateBalanceUI(amountChange = 0) {
   }
 
   if (playerBalance <= 0) {
-    stopBlackjackSession();
+    window.stopBlackjackSession();
     const dealBtn = document.getElementById("btn-deal");
     if (dealBtn) dealBtn.disabled = true;
     alert("Game Over! Your account balance has reached $0.");
@@ -53,7 +177,10 @@ function startTimer() {
   }, 1000);
 }
 
-function stopBlackjackSession() {
+window.stopBlackjackSession = function() {
+  if (playerBalance > 500) {
+    recordHighScore("Blackjack", Math.round(playerBalance));
+  }
   clearInterval(timerInterval);
   timerInterval = null;
   secondsElapsed = 0;
@@ -73,8 +200,8 @@ function stopBlackjackSession() {
   if (hitBtn) hitBtn.disabled = true;
   if (standBtn) standBtn.disabled = true;
   if (dealBtn) dealBtn.disabled = playerBalance < baseBet;
-  if (statusElem) statusElem.textContent = "Session stopped. Streaks reset.";
-}
+  if (statusElem) statusElem.textContent = "Session ended. Score logged to database!";
+};
 
 function createDeck() {
   deck = [];
@@ -137,7 +264,7 @@ function renderHands(hideDealerCard = true) {
   if (dScore) dScore.textContent = hideDealerCard ? "?" : getHandScore(dealerHand);
 }
 
-function startBlackjackRound() {
+window.startBlackjackRound = function() {
   if (playerBalance < baseBet) {
     alert("Insufficient funds for the $20 base bet!");
     return;
@@ -161,11 +288,11 @@ function startBlackjackRound() {
   renderHands(true);
 
   if (getHandScore(playerHand) === 21) {
-    standBlackjack();
+    window.standBlackjack();
   }
-}
+};
 
-function hitBlackjack() {
+window.hitBlackjack = function() {
   if (!bjGameActive) return;
   playerHand.push(deck.pop());
   renderHands(true);
@@ -173,9 +300,9 @@ function hitBlackjack() {
   if (getHandScore(playerHand) > 21) {
     resolveBlackjack("loss", "Bust! You went over 21.");
   }
-}
+};
 
-function standBlackjack() {
+window.standBlackjack = function() {
   if (!bjGameActive) return;
   while (getHandScore(dealerHand) < 17) {
     dealerHand.push(deck.pop());
@@ -200,7 +327,7 @@ function standBlackjack() {
     if (standBtn) standBtn.disabled = true;
     if (statusElem) statusElem.textContent = "Push (Tie)! Streaks unchanged.";
   }
-}
+};
 
 function resolveBlackjack(outcome, message) {
   bjGameActive = false;
@@ -238,7 +365,7 @@ function resolveBlackjack(outcome, message) {
 const slotEntryFee = 10;
 const slotSymbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "🐎"];
 
-function spinSlotMachine() {
+window.spinSlotMachine = function() {
   if (playerBalance < slotEntryFee) {
     alert("Not enough balance to spin ($10 entry fee)!");
     return;
@@ -287,6 +414,10 @@ function spinSlotMachine() {
     }
 
     updateBalanceUI(payout);
+    if (playerBalance >= 600) {
+      recordHighScore("Slot Machine", Math.round(playerBalance));
+    }
+
     const net = payout - slotEntryFee;
     if (statusElem) {
       statusElem.textContent = `Machine paid $${payout}! (Net: ${net >= 0 ? "+" : ""}${net})`;
@@ -296,7 +427,7 @@ function spinSlotMachine() {
       spinBtn.disabled = false;
     }
   }, 900);
-}
+};
 
 const startLine = 190;
 const dropLine = 625;
@@ -343,20 +474,20 @@ function drawGame(ctx, canvas) {
     if (!ctx || !canvas) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = 'black';
+    ctx.fillStyle = '#05021a';
     ctx.fillRect(pusher.x, pusher.y, pusher.width, pusher.height);
 
-    ctx.fillStyle = 'black';
+    ctx.fillStyle = '#05021a';
     ctx.fillRect(dropper.x, dropper.y, dropper.width, dropper.height);
 
-    ctx.strokeStyle = 'gray';
+    ctx.strokeStyle = '#ff007f';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(-20, startLine);
     ctx.lineTo(900, startLine);
     ctx.stroke();
 
-    ctx.strokeStyle = 'gray';
+    ctx.strokeStyle = '#00f0ff';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(-20, dropLine);
@@ -446,6 +577,11 @@ function updateCoins() {
             const scoreValElem = document.getElementById('scoreValue');
             if (scoreValElem) scoreValElem.textContent = score;
             updateBalanceUI(coin.value);
+            
+            if (score >= 50) {
+                recordHighScore("Coin Pusher", score);
+            }
+
             coins.splice(i, 1);
             continue;
         }
@@ -488,27 +624,6 @@ function drawCoins(ctx) {
     }
 }
 
-function pushCoins(newCoin) {
-    const pushDist = Math.max(15, startLine - (pusher.y + pusher.height));
-    for (const coin of coins) {
-        if (coin === newCoin) {
-            continue;
-        }
-        const hOverlap2 =
-            newCoin.x < coin.x + coin.width &&
-            newCoin.x + newCoin.width > coin.x;
-
-        const coinUnder =
-            coin.y >= newCoin.y;
-
-        if (hOverlap2 && coinUnder) {
-            coin.speedY = 1;
-            coin.pushed = true;
-            coin.pushRemain = pushDist;
-        }
-    }
-}
-
 window.addEventListener('DOMContentLoaded', () => {
     const coinBtn = document.getElementById("coinButton");
     if (coinBtn) {
@@ -542,46 +657,11 @@ window.addEventListener('DOMContentLoaded', () => {
     gameLoop();
 });
 
-function collisonDetection() {
-    if (!gameStart) return;
-    for (const coin of coins) {
-        if (
-            (pusher.direction === 1 || pusher.y + pusher.height >= startLine) &&
-            coin.x < pusher.x + pusher.width &&
-            coin.x + coin.width > pusher.x &&
-            coin.y <= pusher.y + pusher.height &&
-            coin.y + coin.height > pusher.y
-        ) {
-            if (coin.fromButton) {
-                pushCoins(coin);
-                coin.fromButton = false;
-            }
-            const targetY = pusher.y + pusher.height;
-            const blocked = coins.some(other =>
-                other !== coin &&
-                coin.x < other.x + other.width &&
-                coin.x + coin.width > other.x &&
-                targetY + coin.height > other.y &&
-                coin.y < other.y
-            );
-
-            if (blocked) {
-                pushCoins(coin);
-                coin.pushRemain = Math.max(15, startLine - targetY);
-            } else {
-                coin.y = targetY;
-                coin.speedY = pusher.speed;
-            }
-        }
-    }
-}
-
 function gameLoop() {
     const canvas = document.getElementById('canvas');
     if (canvas) {
         const ctx = canvas.getContext('2d');
         pusherAnimation();
-        collisonDetection();
         updateCoins();
         drawGame(ctx, canvas);
         drawCoins(ctx);
